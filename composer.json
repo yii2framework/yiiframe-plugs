@@ -1,8 +1,11 @@
 {
     "name": "yii2framework/yiiframe-plugs",
-    "description": "YiiFrame based plug-in center, you can install and uninstall plug-ins online",
+    "description": "Plugin marketplace and installer for YiiFrame 3.x and 4.x",
     "type": "yii2-extension",
-    "keywords": ["yii2","extension"],
+    "keywords": [
+        "yii2",
+        "extension"
+    ],
     "license": "BSD-3-Clause",
     "authors": [
         {
@@ -10,11 +13,20 @@
         }
     ],
     "require": {
+        "php": ">=7.3",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-zip": "*",
+        "guzzlehttp/guzzle": "^6.3 || ^7.0",
+        "jianyan74/yii2-console-migration": "^1.0",
+        "overtrue/pinyin": "~3.0",
         "yiisoft/yii2": "~2.0.0"
     },
     "autoload": {
         "psr-4": {
             "yiiframe\\plugs\\": "./src"
         }
-    }
+    },
+    "version": "1.2.1"
 }

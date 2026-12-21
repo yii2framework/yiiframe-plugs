@@ -1,114 +1,88 @@
 <?php
-
-use yii\widgets\ActiveForm;
-use common\helpers\Url;
-use common\helpers\Html;
-use common\helpers\ArrayHelper;
-
-$form = ActiveForm::begin([
-    'id' => $model->formName(),
-    'enableAjaxValidation' => true,
-    'validationUrl' => Url::to(['purchase', 'id' => $model['id']]),
-    'fieldConfig' => [
-        //'template' => '<div class="form-group has-feedback">{label}{input}</div>{hint}{error}',
-    ]
-]);
+use yii\helpers\Html;
+use yii\helpers\Json;
+use yii\helpers\Url;
+use yiiframe\plugs\services\LicenseService;
+$config = [
+    'name' => $name,
+    'create' => Url::to(['create-order']),
+    'query' => Url::to(['query-order']),
+    'qr' => Url::to(['qrcode']),
+    'csrf' => [Yii::$app->request->csrfParam => Yii::$app->request->getCsrfToken()],
+];
 ?>
-<style type="text/css">
-  /*.content{width:80%;margin:200px auto;}*/
-  .hide_box{z-index:999;filter:alpha(opacity=50);background:#666;opacity: 0.5;-moz-opacity: 0.5;left:0;top:0;height:99%;width:100%;position:fixed;display:none;}
-  .shang_box{width:340px;height:450px;padding:10px;background-color:#fff;border-radius:10px;position:fixed;z-index:1000;left:50%;top:50%;margin-left:-180px;margin-top:-120px;border:1px dotted #dedede;display:none;}
-  .shang_box img{border:none;border-width:0;}
-  .dashang{display:block;width:100px;margin:5px auto;height:25px;line-height:25px;padding:10px;background-color:#0088EC;color:#fff;text-align:center;text-decoration:none;border-radius:10px;font-weight:bold;font-size:16px;transition: all 0.3s;}
-  .dashang:hover{opacity:0.8;padding:15px;font-size:18px;}
-  .shang_close{float:right;display:inline-block;}
-  .shang_logo{display:block;text-align:center;margin:20px auto;}
-  .shang_tit{width: 100%;height: 75px;text-align: center;line-height: 66px;color: #a3a3a3;font-size: 16px;background: url("<?= Yii::getAlias('@web'); ?>/resources/img/cy-reward-title-bg.jpg");font-family: 'Microsoft YaHei';margin-top: 7px;margin-right:2px;}
-  .shang_tit p{color:#a3a3a3;text-align:center;font-size:16px;}
-  .shang_payimg{width:180px;padding:10px;border:6px solid #EA5F00;margin:0 auto;border-radius:3px;height:180px;}
-  .shang_payimg img{display:block;text-align:center;width:140px;height:140px; }
-  .pay_explain{text-align:center;margin:10px auto;font-size:12px;color:#545454;}
-  .radiobox{width: 16px;height: 16px;background: url("<?= Yii::getAlias('@web'); ?>/resources/img/radio2.jpg");display: block;float: left;margin-top: 5px;margin-right: 14px;}
-  .checked .radiobox{background:url("<?= Yii::getAlias('@web'); ?>/resources/img/radio1.jpg");}
-  .shang_payselect{text-align:center;margin:0 auto;margin-top:40px;cursor:pointer;height:60px;width:280px;}
-  .shang_payselect .pay_item{display:inline-block;margin-right:10px;}
-  .shang_info{clear:both;}
-  .shang_info p,.shang_info a{color:#C3C3C3;text-align:center;font-size:12px;text-decoration:none;line-height:2em;}
-</style>
-<div class="modal-header">
-    <h4 class="modal-title"><?=Yii::t('app', '购买插件');?></h4>
-    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
-</div>
-<div class="modal-body">
-    <?= $form->field($model, 'name')->textInput(['value' => $name, 'disabled' => true]) ?>
-    <?= $form->field($model, 'domain')->textInput(['disabled' => true])
-        ->hint('付费插件按根域名授权，取当前访问的域名，下单即绑定（本地 localhost/127.0.0.1 下单时不绑定，首次在正式域名安装时再绑定）') ?>
-</div>
-<div class="modal-footer">
-    <button class="btn btn-primary" type="button" onclick="purchase(<?= Html::encode(json_encode($name)) ?>)"><?= Yii::t('app', '点击购买') ?></button>
-    <button type="button" class="btn btn-white" data-dismiss="modal"><?= Yii::t('app', '关闭') ?></button>
-</div>
-
-<?php ActiveForm::end(); ?>
-
-
-<div class="hide_box"></div>
-<div class="shang_box">
-  <a class="shang_close" href="javascript:void(0)" onclick="dashangToggle()" title="关闭"><img src="<?= Yii::getAlias('@web'); ?>/resources/img/close.jpg" alt="取消"></a>
-  <div class="shang_tit">
-    <p>感谢您的支持，我会继续努力的!</p>
-  </div>
-  <div class="shang_payimg">
-    <img id='qrsrc' src="#" alt="扫码支持" title="扫一扫">
-  </div>
-    <!-- <div class="pay_explain">订单金额：199.00元</div> -->
-  <div class="shang_payselect">
-   
-    <div class="pay_item" checked data-id="weipay">
-      <span class="pay_logo"><img src="<?= Yii::getAlias('@web'); ?>/resources/img/wechat.jpg" alt="微信"></span>
+<div class="pm" id="pm-purchase">
+    <div class="modal-header">
+        <h4 class="modal-title">确认购买</h4>
+        <button type="button" class="close" data-dismiss="modal" aria-label="关闭">×</button>
     </div>
-  </div>
-  <div class="shang_info">
-    <p>打开<span >微信</span>扫一扫，即可进行扫码支付</p>
-  </div>
+    <div class="modal-body">
+        <table class="pm-kv">
+            <tr><td>插件</td><td><?= Html::encode($detail['title'] . ' · ' . $name) ?></td></tr>
+            <tr><td>订单金额</td><td class="pm-price">¥<?= number_format((float)$detail['price'], 2) ?></td></tr>
+            <tr><td>当前站点</td><td><?= Html::encode($model->domain) ?></td></tr>
+        </table>
+        <div class="pm-alert info"><?= LicenseService::isDevHost($model->domain)
+            ? '当前为开发站点，首次在正式域名安装时绑定授权。'
+            : '订单将绑定到根域名 ' . Html::encode(LicenseService::rootDomain($model->domain)) . '，请确认域名无误。' ?></div>
+        <div style="text-align:center">
+            <img class="pm-qr" alt="微信支付二维码" width="185" height="185" style="display:none">
+            <p role="status" aria-live="polite"></p>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <button class="pm-btn" type="button" data-dismiss="modal">关闭</button>
+        <button class="pm-btn primary" type="button" id="pm-create">生成微信付款码</button>
+        <button class="pm-btn primary" type="button" id="pm-query" style="display:none">刷新支付状态</button>
+    </div>
 </div>
-
-<script type="text/javascript">
-    var purchaseCsrf = {};
-    purchaseCsrf[<?= json_encode(Yii::$app->request->csrfParam) ?>] = <?= json_encode(Yii::$app->request->getCsrfToken()) ?>;
-    var purchaseTimer = null;
-
-    function purchase(name) {
-        $.post("<?= Url::to(['create-order']) ?>", $.extend({name: name}, purchaseCsrf), function (result) {
-            if (result.code == 200) {
-                $('#qrsrc').attr('src', "<?= Url::to(['qrcode']) ?>" + '?url=' + encodeURIComponent(result.data));
-                $(".hide_box").fadeToggle();
-                $(".shang_box").fadeToggle();
-                var outTradeNo = new URL(result.data).searchParams.get('out_trade_no');
-                clearInterval(purchaseTimer);
-                purchaseTimer = setInterval(function () {
-                    query(outTradeNo);
-                }, 3000);
-            } else if (result.code == 401) {
-                window.location.href = "<?= Url::to(['/plugs/member/unbind']) ?>";
-            } else {
-                swal({title: '下单失败', text: result.message, icon: 'error'});
-            }
-        }, 'json');
+<script>
+(function ($, cfg) {
+    var root = $('#pm-purchase'), status = root.find('[role=status]'), create = root.find('#pm-create');
+    var query = root.find('#pm-query'), timer, trade, attempts = 0, closed = false, waiting = false;
+    function post(route, data) {
+        return $.ajax({url: route, type: 'POST', data: $.extend({}, cfg.csrf, data), dataType: 'json', timeout: 20000});
     }
-
-    function dashangToggle() {
-        clearInterval(purchaseTimer);
-        $(".hide_box").fadeToggle();
-        $(".shang_box").fadeToggle();
-    }
-
-    function query(outTradeNo) {
-        $.post("<?= Url::to(['query-order']) ?>", $.extend({out_trade_no: outTradeNo}, purchaseCsrf), function (result) {
-            if (result.code == 200) {
-                clearInterval(purchaseTimer);
+    function check() {
+        if (closed || waiting || !trade) { return; }
+        clearTimeout(timer);
+        waiting = true;
+        query.prop('disabled', true);
+        post(cfg.query, {out_trade_no: trade}).done(function (r) {
+            if (closed) { return; }
+            if (+r.code === 200) {
+                status.text('支付成功，正在刷新授权…');
                 location.reload();
+            } else if (+r.code === 201 && ++attempts < 60) {
+                status.text('请使用微信扫码支付，正在等待付款。');
+                timer = setTimeout(check, 3000);
+            } else {
+                status.text(+r.code === 201 ? '尚未确认付款，请手动刷新支付状态。' : r.message);
             }
-        }, 'json');
+        }).fail(function () { status.text('查询失败，请手动刷新支付状态。'); })
+        .always(function () { waiting = false; query.prop('disabled', false); });
     }
+    root.closest('.modal').one('hide.bs.modal', function () { closed = true; clearTimeout(timer); });
+    query.on('click', check);
+    create.on('click', function () {
+        create.prop('disabled', true);
+        status.text('正在创建订单…');
+        post(cfg.create, {name: cfg.name, price: <?= Json::htmlEncode((string)$detail['price']) ?>}).done(function (r) {
+            if (closed) { return; }
+            if (+r.code !== 200) {
+                status.text(r.message || '暂时无法下单。');
+                return;
+            }
+            var url = Array.isArray(r.data) ? r.data[0] : r.data;
+            try { trade = new URL(url).searchParams.get('out_trade_no'); } catch (e) {}
+            if (!trade) { status.text('未取得订单号，请核对我的订单后再试。'); return; }
+            create.hide();
+            query.show();
+            root.find('.pm-qr').on('error', function () { status.text('付款码加载失败，请稍后重试。'); })
+                .attr('src', cfg.qr + (cfg.qr.indexOf('?') < 0 ? '?' : '&') + 'url=' + encodeURIComponent(url)).show();
+            status.text('请使用微信扫码支付，正在等待付款。');
+            timer = setTimeout(check, 3000);
+        }).fail(function () { status.text('下单结果未知，请核对我的订单，避免重复付款。'); });
+    });
+})(jQuery, <?= Json::htmlEncode($config) ?>);
 </script>

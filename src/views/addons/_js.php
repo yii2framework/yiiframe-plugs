@@ -16,23 +16,27 @@ $csrfToken = Yii::$app->request->getCsrfToken();
         return data;
     }
 
-    // 二次确认后以 POST 提交（安装、更新、卸载）
+    var plugsBusy = false;
     function plugsPost(url, params, title, text) {
+        if (plugsBusy) { return; }
         swal({
-            title: title,
-            text: text || '',
-            buttons: {cancel: '取消', confirm: '确定'}
+            title: title, text: text || '',
+            buttons: {cancel: '取消', confirm: '确认'}
         }).then(function (ok) {
-            if (!ok) {
-                return;
-            }
-            var form = $('<form method="post" style="display:none"></form>').attr('action', url);
-            $.each(plugsData(params), function (k, v) {
-                form.append($('<input type="hidden">').attr('name', k).val(v));
-            });
-            form.appendTo('body').submit();
+            if (!ok || plugsBusy) { return; }
+            plugsBusy = true;
+            swal({title: '正在执行', text: '请勿关闭页面', buttons: false, closeOnClickOutside: false, closeOnEsc: false});
+            $.post(url, plugsData(params), null, 'json').done(function (res) {
+                plugsResult(res);
+            }).fail(plugsAjaxFail).always(function () { plugsBusy = false; });
         });
     }
+    document.addEventListener('click', function (event) {
+        var btn = event.target.closest('.pm-actions [data-payload]');
+        if (!btn) { return; }
+        var data = JSON.parse(btn.dataset.payload);
+        plugsPost(btn.dataset.url, data, btn.textContent + ' ' + data.name + '？', btn.dataset.confirmText);
+    });
 
     // 给当前域名再买一份：打开购买弹窗（和详情页的“购买”按钮一样）
     function plugsBuy(name) {
@@ -78,6 +82,8 @@ $csrfToken = Yii::$app->request->getCsrfToken();
 
     // 从插件市场安装 / 升级
     function plugsInstall(name, version, upgrade, rebind) {
+        if (plugsBusy) { return; }
+        plugsBusy = true;
         swal({
             title: upgrade ? '升级中...' : '安装中...',
             text: '请不要关闭窗口',
@@ -86,18 +92,20 @@ $csrfToken = Yii::$app->request->getCsrfToken();
             closeOnEsc: false
         });
         $.post('<?= Url::to(['remote-install']) ?>', plugsData({name: name, version: version, rebind: rebind ? 1 : 0}), function (res) {
-            plugsResult(res, function () {
+            plugsResult(res, rebind ? null : function () {
                 plugsInstall(name, version, upgrade, true);
             }, name);
-        }, 'json').fail(plugsAjaxFail);
+        }, 'json').fail(plugsAjaxFail).always(function () { plugsBusy = false; });
     }
 
     // 为当前域名激活授权
     function plugsLicense(name, rebind) {
+        if (plugsBusy) { return; }
+        plugsBusy = true;
         $.post('<?= Url::to(['license']) ?>', plugsData({name: name, rebind: rebind ? 1 : 0}), function (res) {
-            plugsResult(res, function () {
+            plugsResult(res, rebind ? null : function () {
                 plugsLicense(name, true);
             }, name);
-        }, 'json').fail(plugsAjaxFail);
+        }, 'json').fail(plugsAjaxFail).always(function () { plugsBusy = false; });
     }
 </script>

@@ -15,7 +15,7 @@ $this->title = '用户协议';
                 <!-- /.mailbox-read-info -->
                 <!-- /.mailbox-controls -->
                 <div class="mailbox-read-message">
-                    <p><?= $protocol ?></p>
+                    <p><?= \yii\helpers\HtmlPurifier::process($protocol) ?></p>
                 </div>
                 <!-- /.mailbox-read-message -->
             </div>

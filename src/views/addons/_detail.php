@@ -3,6 +3,7 @@
 use yii\helpers\Html;
 use yii\helpers\HtmlPurifier;
 use yii\helpers\Url;
+use yii\helpers\Json;
 
 /**
  * 插件详情（客户端详情页和授权站后台「预览详情页」共用）
@@ -35,6 +36,7 @@ $pictures = array_values(array_filter((array)($plug['pictures'] ?? []), function
 $demo = (array)($plug['demo'] ?? []);
 $demoIcons = ['frontend' => 'fa-desktop', 'backend' => 'fa-cog', 'h5' => 'fa-mobile', 'mini' => 'fa-qrcode'];
 $priceText = $free ? '免费' : '¥' . rtrim(rtrim(number_format((float)$plug['price'], 2, '.', ''), '0'), '.');
+if (!empty($plug['local_only'])) { $priceText = '本地插件'; }
 $defaultLogo = 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52"><rect width="52" height="52" rx="12" fill="#e0e7ff"/><path d="M18 20h7a3 3 0 1 1 6 0h3v7a3 3 0 1 1 0 6v5H18z" fill="#6366f1"/></svg>');
 $safeUrl = function ($u) {
     return is_string($u) && preg_match('#^https?://[^\s"\'<>]+$#i', $u) ? $u : '';
@@ -43,7 +45,7 @@ $qr = function ($u) use ($preview) {
     // 二维码由本站生成（插件市场模块的 qrcode 动作）；预览时用授权站同样的地址也行，不行就不显示
     return $preview ? '' : Url::to(['/plugs/addons/qrcode', 'url' => $u]);
 };
-$nameJs = json_encode((string)$plug['name']);
+$nameJs = Json::htmlEncode((string)$plug['name']);
 $intro = HtmlPurifier::process((string)($plug['introduce'] ?? ''), function ($config) {
     $config->set('HTML.SafeIframe', false);
     $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
@@ -60,7 +62,11 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
 ?>
 <div class="pm pm-detail" data-name="<?= Html::encode($plug['name']) ?>">
     <div class="pm-card-box pm-dh">
+        <?php if (!$preview): ?>
+            <?= $this->render('_icon', ['plugin' => $plug]) ?>
+        <?php else: ?>
         <img class="pm-logo" src="<?= Html::encode($safeUrl($plug['logo'] ?? '') ?: $defaultLogo) ?>" alt="" onerror="this.src='<?= $defaultLogo ?>'">
+        <?php endif; ?>
         <div class="pm-dh-main">
             <h2><?= Html::encode($plug['title']) ?><small class="pm-mono"><?= Html::encode($plug['name']) ?></small></h2>
             <p class="pm-dh-brief"><?= Html::encode($plug['description'] ?? '') ?></p>
@@ -70,7 +76,7 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                 <?php foreach ((array)($plug['frameworks'] ?? []) as $f): ?><span class="pm-tag"><?= Html::encode($f) ?></span><?php endforeach; ?>
                 <?php foreach ((array)($plug['terminals'] ?? []) as $t): ?><span class="pm-tag green"><?= Html::encode($t['label']) ?></span><?php endforeach; ?>
                 <?php if ($demo): ?><a class="pm-tag purple" href="javascript:;" onclick="pmTab('demo')"><i class="fa fa-play"></i> <?= count($demo) ?> 个在线演示</a><?php endif; ?>
-                <?php if (!empty($plug['local_only'])): ?><span class="pm-tag orange">本地插件（插件市场里没有）</span><?php endif; ?>
+                <?php if (!empty($plug['local_only'])): ?><span class="pm-tag orange">本地信息</span><?php endif; ?>
             </div>
             <div class="pm-meta">
                 <span>最新版本<b>v<?= Html::encode($latest ?: '—') ?></b></span>
@@ -80,57 +86,9 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                 <?php if (!empty($versions[0]['date'])): ?><span>更新于<b><?= Html::encode($versions[0]['date']) ?></b></span><?php endif; ?>
             </div>
         </div>
-        <div class="pm-dh-side">
-            <div class="pm-price <?= $free ? 'free' : '' ?>"><?= $priceText ?></div>
-            <?php if ($preview): ?>
-                <span class="pm-btn primary lg disabled"><?= $free || !empty($plug['purchased']) ? '安装 v' . Html::encode($latest) : '购买 ' . $priceText ?></span>
-                <div class="pm-dh-note">预览：客户端会按登录、购买、安装状态显示对应按钮</div>
-            <?php elseif (!empty($plug['local_only'])): ?>
-                <?php if ($installed === null): ?>
-                    <a class="pm-btn primary lg" href="javascript:;" onclick='plugsPost(<?= json_encode(Url::to(['/plugs/addons/install'])) ?>, {name: <?= $nameJs ?>, installData: 1}, "确认安装插件吗？", <?= json_encode((string)$plug['title']) ?>)'>安装</a>
-                <?php else: ?>
-                    <span class="pm-btn lg disabled"><i class="fa fa-check"></i> 已安装</span>
-                <?php endif; ?>
-                <div class="pm-dh-note">本地开发的插件，没有在插件市场上架</div>
-            <?php elseif (!$logged): ?>
-                <a class="pm-btn primary lg" href="<?= Url::to(['/plugs/member/binding']) ?>" data-toggle="modal" data-target="#ajaxModal">绑定账号后安装</a>
-                <div class="pm-dh-note">安装、购买插件需要先绑定插件市场账号</div>
-            <?php elseif (!$versions): ?>
-                <span class="pm-btn lg disabled">暂不支持当前框架</span>
-                <div class="pm-dh-note">这个插件还没有适用于本站框架版本的安装包</div>
-            <?php elseif (!$free && empty($plug['purchased'])): ?>
-                <a class="pm-btn warn lg" href="<?= Url::to(['/plugs/addons/purchase', 'name' => $plug['name']]) ?>" data-toggle="modal" data-target="#ajaxModal">购买 <?= $priceText ?></a>
-                <?php if (!empty($plug['other_domains'])): ?>
-                    <div class="pm-dh-note">你已在 <?= Html::encode(implode('、', $plug['other_domains'])) ?> 购买过：可以给当前域名再买一份（两个站点都能用），也可以<a class="pm-link" href="javascript:;" onclick="<?= $installed !== null ? 'plugsLicense(' . Html::encode($nameJs) . ')' : 'pmInstall(false)' ?>">把那份授权换绑过来</a>（原域名停用）</div>
-                <?php else: ?>
-                    <div class="pm-dh-note">微信扫码支付，授权绑定当前站点的根域名</div>
-                <?php endif; ?>
-            <?php else: ?>
-                <?php if ($installed === null): ?>
-                    <a class="pm-btn primary lg" href="javascript:;" onclick="pmInstall(false)"><i class="fa fa-download"></i> 安装</a>
-                <?php elseif ($canUpgrade): ?>
-                    <a class="pm-btn primary lg" href="javascript:;" onclick="pmInstall(true)"><i class="fa fa-arrow-right"></i> 升级到 v<?= Html::encode($latest) ?></a>
-                <?php else: ?>
-                    <span class="pm-btn lg disabled"><i class="fa fa-check"></i> 已是最新版本</span>
-                <?php endif; ?>
-                <select class="pm-select" id="pm-version" title="选择版本">
-                    <?php foreach ($versions as $i => $v): ?>
-                        <option value="<?= Html::encode($v['version']) ?>">v<?= Html::encode($v['version']) ?><?= $i === 0 ? '（最新）' : '' ?><?= $installed === $v['version'] ? '（已安装）' : '' ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <?php if ($installed !== null): ?>
-                    <a class="pm-link" style="font-size:12px" href="javascript:;" onclick="pmInstall(true, true)">安装选中的版本（重新安装 / 回退）</a>
-                <?php endif; ?>
-                <?php if ($missing): ?>
-                    <div class="pm-alert warn" style="text-align:left;margin:0">需要先安装依赖：
-                        <?php foreach ($missing as $i => $d): ?><?= $i ? '、' : '' ?><a class="pm-link" href="<?= Url::to(['/plugs/addons/view', 'name' => $d['name']]) ?>"><?= Html::encode($d['title']) ?></a><?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            <?php endif; ?>
-            <?php if (!$preview && $installed !== null): ?>
-                <a class="pm-btn danger sm" href="javascript:;" onclick='plugsPost(<?= json_encode(Url::to(['/plugs/addons/un-install'])) ?>, {name: <?= $nameJs ?>}, "确认卸载插件吗？", "会删除插件相关的数据表，请先备份数据")'>卸载</a>
-            <?php endif; ?>
-        </div>
+        <?= $this->renderFile(__DIR__ . '/_actions.php', compact(
+            'plug', 'local', 'installed', 'logged', 'versions', 'latest', 'canUpgrade', 'priceText', 'free', 'nameJs', 'missing', 'preview'
+        )) ?>
     </div>
 
     <div class="pm-layout">
@@ -140,8 +98,8 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                     <div class="pm-shot-main" onclick="pmZoom()">
                         <img id="pm-shot" src="<?= Html::encode($pictures[0]) ?>" alt="界面截图">
                         <?php if (count($pictures) > 1): ?>
-                            <button type="button" class="pm-shot-nav prev" onclick="event.stopPropagation();pmShot(-1)"><i class="fa fa-chevron-left"></i></button>
-                            <button type="button" class="pm-shot-nav next" onclick="event.stopPropagation();pmShot(1)"><i class="fa fa-chevron-right"></i></button>
+                            <button type="button" class="pm-shot-nav prev" aria-label="上一张" onclick="event.stopPropagation();pmShot(-1)"><i class="fa fa-chevron-left"></i></button>
+                            <button type="button" class="pm-shot-nav next" aria-label="下一张" onclick="event.stopPropagation();pmShot(1)"><i class="fa fa-chevron-right"></i></button>
                         <?php endif; ?>
                     </div>
                     <?php if (count($pictures) > 1): ?>
@@ -198,7 +156,7 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                             <?php endforeach; ?>
                         </div>
                         <div class="pm-phone-wrap" id="pm-phone">
-                            <div class="pm-phone"><iframe src="about:blank" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe></div>
+                            <div class="pm-phone"><iframe src="about:blank" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>
                             <p class="pm-sub" style="margin-top:8px">演示站点不允许嵌入时这里会空白，请点「打开演示」或扫码查看</p>
                         </div>
                         <p class="pm-sub" style="margin:14px 0 0">演示站点由插件开发者提供，数据可能定期重置；请不要在演示站点填写真实信息。</p>
@@ -206,7 +164,7 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                 </div>
                 <div class="pm-pane" data-pane="versions">
                     <?php if (!$versions): ?>
-                        <div class="pm-empty"><i class="fa fa-history"></i>没有适用于当前框架的版本</div>
+                        <div class="pm-empty"><i class="fa fa-history"></i>暂无适用版本记录</div>
                     <?php else: ?>
                         <ul class="pm-timeline">
                             <?php foreach ($versions as $i => $v): ?>
@@ -229,12 +187,12 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                             <?php if (empty($plug['depends'])): ?>无<?php endif; ?>
                             <?php foreach ((array)($plug['depends'] ?? []) as $d): ?>
                                 <div><?= Html::encode($d['title']) ?> <span class="pm-mono pm-sub"><?= Html::encode($d['name']) ?></span>
-                                    <?php if (!$preview): ?><?= in_array($d['name'], $installedNames, true) ? '<span class="pm-ok"><i class="fa fa-check"></i> 已安装</span>' : '<span class="pm-no">未安装</span>' ?><?php endif; ?>
+                                    <?php if (!$preview): ?><?= in_array($d['name'], $installedNames, true) ? '<span class="pm-ok"><i class="fa fa-check"></i> 已安装</span>' : '<span class="pm-no">未安装或已停用</span>' ?><?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         </td></tr>
                         <tr><td>支持终端</td><td><?= Html::encode(implode('、', array_column((array)($plug['terminals'] ?? []), 'label')) ?: '—') ?></td></tr>
-                        <tr><td>授权方式</td><td><?= $free ? '免费插件，不需要授权' : '付费插件：购买后绑定站点根域名，授权文件随插件包下发；本地开发域名（localhost、*.test）不校验' ?></td></tr>
+                        <tr><td>授权方式</td><td><?= !empty($plug['local_only']) ? '以本地授权状态为准' : ($free ? '免费插件，不需要授权' : '付费插件：购买后绑定站点根域名，授权文件随插件包下发；本地开发域名（localhost、*.test）不校验') ?></td></tr>
                     </table>
                     <?php if ($notes): ?>
                         <h5 style="margin:18px 0 8px;font-size:14px;font-weight:600">其他说明</h5>
@@ -245,15 +203,15 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
         </div>
 
         <div class="pm-aside">
-            <?php if (!$preview && $local !== null && empty($plug['local_only'])): ?>
+            <?php if (!$preview && $local !== null): ?>
                 <div class="pm-card-box pm-pad">
                     <h5>本站状态</h5>
                     <table class="pm-kv">
                         <tr><td>安装</td><td><?= $installed !== null ? '<span class="pm-ok">已安装 v' . Html::encode($installed) . '</span>' : '<span class="pm-sub">未安装</span>' ?></td></tr>
-                        <?php if (!empty($local['code_version']) && $installed !== null && version_compare($local['code_version'], $installed, '>')): ?>
-                            <tr><td>本地代码</td><td>v<?= Html::encode($local['code_version']) ?> <a class="pm-link" href="javascript:;" onclick='plugsPost(<?= json_encode(Url::to(['/plugs/addons/upgrade-local'])) ?>, {name: <?= $nameJs ?>}, "执行升级脚本？", "从 v<?= Html::encode($installed) ?> 升级到本地代码的 v<?= Html::encode($local['code_version']) ?>")'>执行升级</a></td></tr>
+                        <?php if (empty($local['problem']) && !empty($local['code_version']) && $installed !== null && version_compare($local['code_version'], $installed, '>')): ?>
+                            <tr><td>本地代码</td><td>v<?= Html::encode($local['code_version']) ?> <a class="pm-link" href="javascript:;" onclick='plugsPost(<?= Json::htmlEncode(Url::to(['/plugs/addons/upgrade-local'])) ?>, {name: <?= $nameJs ?>}, "执行升级脚本？", <?= Json::htmlEncode("从 v{$installed} 升级到本地代码的 v" . $local['code_version'] . "。请先备份数据库。") ?>)'>执行升级</a></td></tr>
                         <?php endif; ?>
-                        <?php if (!$free && $installed !== null && !empty($local['license'])): ?>
+                        <?php if ($installed !== null && !empty($local['license']) && $local['license']['code'] !== 'free'): ?>
                             <tr><td>授权</td><td><?= !empty($local['license']['ok']) ? '<span class="pm-ok">' . Html::encode($local['license']['message']) . '</span>' : '<span class="pm-no">' . Html::encode($local['license']['message']) . '</span> <a class="pm-link" href="javascript:;" onclick="plugsLicense(' . Html::encode($nameJs) . ')">激活授权</a>' ?></td></tr>
                         <?php endif; ?>
                         <?php if (!$free): ?>
@@ -280,7 +238,7 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
                         <?php foreach ($plug['depends'] as $d): ?>
                             <li>
                                 <a class="pm-link" href="<?= $preview ? 'javascript:;' : Url::to(['/plugs/addons/view', 'name' => $d['name']]) ?>"><?= Html::encode($d['title']) ?></a>
-                                <?php if (!$preview): ?><?= in_array($d['name'], $installedNames, true) ? '<span class="pm-ok"><i class="fa fa-check"></i> 已安装</span>' : '<span class="pm-no">未安装</span>' ?><?php endif; ?>
+                                <?php if (!$preview): ?><?= in_array($d['name'], $installedNames, true) ? '<span class="pm-ok"><i class="fa fa-check"></i> 已安装</span>' : '<span class="pm-no">未安装或已停用</span>' ?><?php endif; ?>
                             </li>
                         <?php endforeach; ?>
                     </ul>
@@ -288,11 +246,11 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
             <?php endif; ?>
         </div>
     </div>
-    <div class="pm-lightbox" id="pm-lightbox" onclick="this.style.display='none'"><img src="" alt=""></div>
+    <button class="pm-lightbox" type="button" aria-label="关闭大图" id="pm-lightbox" onclick="this.style.display='none'"><img alt=""></button>
 </div>
 <script>
     (function () {
-        var shots = <?= json_encode($pictures, JSON_UNESCAPED_SLASHES) ?>, cur = 0;
+        var shots = <?= Json::htmlEncode($pictures) ?>, cur = 0;
         window.pmShot = function (step, to) {
             if (!shots.length) { return; }
             cur = to !== undefined ? to : (cur + step + shots.length) % shots.length;
@@ -317,14 +275,25 @@ if (preg_match('#<div class="pm-legacy">\s*<h3>安装要求</h3>\s*<ul>(.*?)</ul
             w.style.display = 'block';
             w.scrollIntoView({behavior: 'smooth', block: 'center'});
         };
-        window.pmInstall = function (upgrade, chosen) {
-            // 没装时按下拉框选的版本装；已装时「升级」按钮固定升到最新，「安装选中的版本」才按下拉框
-            var sel = document.getElementById('pm-version');
-            var v = sel && (chosen || !upgrade) ? sel.value : <?= json_encode((string)$latest) ?>;
-            var title = upgrade ? (chosen ? '安装 v' + v + '？' : '升级到 v' + v + '？') : '安装 v' + v + '？';
-            swal({title: title, text: upgrade ? '升级前会自动备份当前插件目录，数据表按升级脚本更新' : <?= json_encode((string)$plug['title']) ?>, buttons: {cancel: '取消', confirm: '确定'}})
-                .then(function (ok) { ok && plugsInstall(<?= $nameJs ?>, v, upgrade); });
+        var installed = <?= Json::htmlEncode($installed) ?>, select = document.getElementById('pm-version');
+        function verb(version) {
+            return !installed ? '安装' : (installed === version ? '重新安装' : '升级到');
+        }
+        if (select) {
+            select.onchange = function () {
+                document.getElementById('pm-install').textContent = verb(select.value) + ' v' + select.value;
+            };
+            select.onchange();
+        }
+        window.pmInstall = function (upgrade) {
+            var v = select ? select.value : <?= Json::htmlEncode($latest) ?>;
+            var text = <?= Json::htmlEncode(!empty($local['code_version']) ? '将备份并替换本地插件目录。请确认已备份数据库，迁移失败可能需要手工恢复。' : (string)$plug['title']) ?>;
+            swal({title: verb(v) + ' v' + v + '？', text: text, buttons: {cancel: '取消', confirm: '确定'}})
+                .then(function (ok) { if (ok) { plugsInstall(<?= $nameJs ?>, v, upgrade); } });
         };
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { document.getElementById('pm-lightbox').style.display = 'none'; }
+        });
         document.addEventListener('click', function (e) {
             var t = e.target;
             if (!t.getAttribute || !t.getAttribute('data-copy')) { return; }

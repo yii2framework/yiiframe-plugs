@@ -25,7 +25,9 @@ $total = array_sum(array_map(function ($row) {
             <span class="pm-sub" style="margin-left:8px">共 <?= count($list) ?> 笔，合计 ¥<?= number_format($total, 2) ?></span>
             <div class="pm-sub" style="margin-top:4px">付费插件按根域名授权，一份订单对应一个域名；「绑定域名」为空的订单首次在正式域名安装时绑定。</div>
         </div>
-        <?php if (!$list): ?>
+        <?php if ($error): ?>
+            <?= Html::a('重新加载', ['my-orders'], ['class' => 'pm-btn']) ?>
+        <?php elseif (!$list): ?>
             <div class="pm-empty"><i class="fa fa-shopping-cart"></i>当前绑定的账号还没有购买过插件。</div>
         <?php else: ?>
             <div style="overflow-x:auto">
@@ -38,7 +40,7 @@ $total = array_sum(array_map(function ($row) {
                         $usable = $row['usable'] ?? null;
                         ?>
                         <tr>
-                            <td>
+                            <td data-label="插件">
                                 <div style="display:flex;align-items:center;gap:8px">
                                     <?php if (!empty($row['logo'])): ?>
                                         <img src="<?= Html::encode($row['logo']) ?>" alt="" style="width:32px;height:32px;border-radius:6px;object-fit:cover">
@@ -46,9 +48,9 @@ $total = array_sum(array_map(function ($row) {
                                     <div><b><?= Html::encode($row['title']) ?></b><br><span class="pm-sub pm-mono"><?= Html::encode($row['name']) ?></span></div>
                                 </div>
                             </td>
-                            <td>¥<?= Html::encode($row['amount']) ?></td>
-                            <td class="pm-mono"><?= $row['bind_domain'] !== '' ? Html::encode($row['bind_domain']) : '<span class="pm-sub">未绑定</span>' ?></td>
-                            <td>
+                            <td data-label="金额">¥<?= Html::encode($row['amount']) ?></td>
+                            <td data-label="绑定域名" class="pm-mono"><?= $row['bind_domain'] !== '' ? Html::encode($row['bind_domain']) : '<span class="pm-sub">未绑定</span>' ?></td>
+                            <td data-label="本站">
                                 <?php if ($local !== null): ?>
                                     <span class="pm-ok">已安装 v<?= Html::encode($local) ?></span>
                                 <?php elseif ($usable === false): ?>
@@ -57,9 +59,9 @@ $total = array_sum(array_map(function ($row) {
                                     <span class="pm-sub">未安装</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="pm-sub pm-mono"><?= Html::encode($row['order_sn']) ?></td>
-                            <td class="pm-sub"><?= (int)$row['paid_at'] ? date('Y-m-d H:i', (int)$row['paid_at']) : '' ?></td>
-                            <td style="white-space:nowrap">
+                            <td data-label="订单号" class="pm-sub pm-mono"><?= Html::encode($row['order_sn']) ?></td>
+                            <td data-label="支付时间" class="pm-sub"><?= (int)$row['paid_at'] ? date('Y-m-d H:i', (int)$row['paid_at']) : '' ?></td>
+                            <td data-label="操作" style="white-space:nowrap">
                                 <?php if (!empty($row['on_sale'])): ?>
                                     <a class="pm-link" href="<?= Url::to(['/plugs/addons/view', 'name' => $row['name']]) ?>"><?= $local === null && $usable !== false ? '去安装' : '查看' ?></a>
                                 <?php else: ?>

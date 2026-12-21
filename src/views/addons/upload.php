@@ -16,7 +16,7 @@ foreach (GroupEnum::getMap() as $g) {
     $groups[$g['name']] = $g['title'];
 }
 /* @var $cates array 市场分类 id => 名称（老版本授权站没有时为空，不显示这一项） */
-$frameworks = ['YiiFrame3' => 'YiiFrame 3.x', 'YiiFrame4' => 'YiiFrame 4.x'];
+$frameworks = \yiiframe\plugs\services\Framework::labels();
 $terminals = ['admin' => '管理后台', 'pc' => 'PC 前台', 'h5' => 'H5 手机端', 'mini' => '小程序 / App', 'api' => '开放接口'];
 $demoTypes = ['frontend' => '前台演示', 'backend' => '后台演示', 'h5' => 'H5 演示', 'mini' => '小程序演示'];
 $csrf = [Yii::$app->request->csrfParam => Yii::$app->request->getCsrfToken()];
@@ -169,7 +169,7 @@ HTML;
 </script>
 
 <?php
-$cfg = json_encode([
+$cfg = \yii\helpers\Json::htmlEncode([
     'csrf' => $csrf,
     'pkg' => Url::to(['/plugs/addons/upload-package']),
     'img' => Url::to(['/plugs/addons/upload-image']),
@@ -177,10 +177,10 @@ $cfg = json_encode([
     'template' => $template,
     'groups' => array_keys($groups),
     'member' => (string)($member['username'] ?? ''),
-], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+]);
 $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
 (function ($) {
-    var ticket = '', esc = function (s) { return $('<i>').text(s == null ? '' : s).html(); };
+    var ticket = '', pending = 0, esc = function (s) { return $('<i>').text(s == null ? '' : s).html(); };
     function form(data) {
         var fd = new FormData();
         $.each(pmCfg.csrf, function (k, v) { fd.append(k, v); });
@@ -188,7 +188,8 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
         return fd;
     }
     function post(url, fd) {
-        return $.ajax({url: url, type: 'POST', data: fd, processData: false, contentType: false, dataType: 'json'});
+        pending++;
+        return $.ajax({url: url, timeout: 125000, type: 'POST', data: fd, processData: false, contentType: false, dataType: 'json'}).always(function () { pending--; });
     }
     function step(n) {
         $('.pm-step').each(function () {
@@ -208,18 +209,19 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
             $('#pm-report').html('<div class="pm-alert err" style="margin-top:16px">' + esc(res.message) + '</div>');
             return;
         }
+        if (!res.data || !res.data.report) { busy('检查结果不完整，请重新上传'); return; }
         var r = res.data.report, info = r.info || {}, html = '<div class="pm-report">';
         html += '<div style="font-weight:600;margin-bottom:8px">' + (r.ok ? '<span class="pm-ok"><i class="fa fa-check-circle"></i> 插件包检查通过</span>' : '<span class="pm-no"><i class="fa fa-times-circle"></i> 插件包有问题，请修改后重新上传</span>') + '</div>';
-        html += '<div class="pm-sub" style="margin-bottom:8px">' + esc(info.title || '') + ' <span class="pm-mono">' + esc(info.name || '') + ' v' + esc(info.version || '') + '</span> · ' + r.files + ' 个文件</div>';
-        if (r.errors.length) { html += '<ul class="pm-no" style="padding-left:18px;margin:0 0 6px">' + $.map(r.errors, function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>'; }
-        if (r.warnings.length) { html += '<ul style="color:#c26a00;padding-left:18px;margin:0">' + $.map(r.warnings, function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>'; }
+        html += '<div class="pm-sub" style="margin-bottom:8px">' + esc(info.title || '') + ' <span class="pm-mono">' + esc(info.name || '') + ' v' + esc(info.version || '') + '</span> · ' + (Number(r.files) || 0) + ' 个文件</div>';
+        if (r.errors && r.errors.length) { html += '<ul class="pm-no" style="padding-left:18px;margin:0 0 6px">' + $.map(r.errors, function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>'; }
+        if (r.warnings && r.warnings.length) { html += '<ul style="color:#c26a00;padding-left:18px;margin:0">' + $.map(r.warnings, function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>'; }
         if (res.data.existing) { html += '<div class="pm-sub" style="margin-top:8px">市场里已有「' + esc(res.data.existing.title) + '」当前 v' + esc(res.data.existing.version) + '，这次提交的是新版本</div>'; }
         html += '</div>';
         $('#pm-report').html(html);
         if (r.ok && res.data.ticket) {
             ticket = res.data.ticket;
             fill(info, r, res.data.existing);
-            setTimeout(function () { step(2); }, 600);
+            step(2);
         }
     }
     function fill(info, r, existing) {
@@ -232,14 +234,15 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
         f.find('[name=description]').val(info.brief_introduction || info.description || '');
         f.find('[name=merchant]').val(info.author || pmCfg.member);
         f.find('[name=depend]').val(info.depend || '');
-        var frames = (info.yiiframe || '').split(',');
-        f.find('[name="yiiframe[]"]').each(function () { this.checked = frames.indexOf(this.value) >= 0 || !/YiiFrame/.test(info.yiiframe || ''); });
+        var frames = String(info.yiiframe || '').split(',').map(function (v) { return v.trim(); });
+        f.find('[name="yiiframe[]"]').each(function () { this.checked = frames.indexOf(this.value) >= 0; });
         f.find('[name="terminals[]"]').each(function () { this.checked = (r.terminals || []).indexOf(this.value) >= 0; });
         f.find('[name=changelog]').val(existing ? '' : '首次发布');
-        $('#pm-pkg-info').html('<i class="fa fa-cube"></i> 插件包：<b>' + esc(info.name) + '</b> v' + esc(info.version) + '（' + r.files + ' 个文件）' + (existing ? '，更新市场里的「' + esc(existing.title) + '」' : '，新插件'));
+        $('#pm-pkg-info').html('<i class="fa fa-cube"></i> 插件包：<b>' + esc(info.name) + '</b> v' + esc(info.version) + '（' + (Number(r.files) || 0) + ' 个文件）' + (existing ? '，更新市场里的「' + esc(existing.title) + '」' : '，新插件'));
     }
     function sendZip(file) {
-        if (!file) { return; }
+        if (!file || pending || ticket) { return; }
+        if (file.size > 52428800) { showReport({code: 422, message: '请选择不超过 50 MB 的 ZIP 插件包。'}); return; }
         if (!/\.zip$/i.test(file.name)) { $('#pm-report').html('<div class="pm-alert err" style="margin-top:16px">请选择 zip 格式的插件包</div>'); return; }
         busy('正在上传并检查 ' + file.name + '…');
         post(pmCfg.pkg, form({file: file})).done(showReport).fail(function (x) { showReport({code: x.status, message: '上传失败（HTTP ' + x.status + '），文件可能超过服务器允许的大小'}); });
@@ -250,12 +253,26 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
     drop.on('dragover', function (e) { e.preventDefault(); drop.addClass('over'); }).on('dragleave drop', function () { drop.removeClass('over'); });
     drop.on('drop', function (e) { e.preventDefault(); sendZip(e.originalEvent.dataTransfer.files[0]); });
     $('#pm-pack').on('click', function () {
+        if (pending || ticket) { return; }
         var name = $('#pm-local').val();
         if (!name) { swal('请选择本地插件'); return; }
         busy('正在打包 ' + name + ' 并检查…');
         post(pmCfg.pkg, form({local: name})).done(showReport).fail(function (x) { showReport({code: x.status, message: '打包上传失败（HTTP ' + x.status + '）'}); });
     });
-    $('#pm-restart').on('click', function () { ticket = ''; $('#pm-report').empty(); step(1); });
+    $('#pm-restart').on('click', function () {
+        if (pending) { swal('请等待当前上传完成'); return; }
+        ticket = '';
+        $('#pm-s2')[0].reset();
+        $('#pm-preview').empty().hide();
+        $('#pm-report,#pm-demos').empty();
+        $('#pm-shots .pm-shot-item').remove();
+        step(1);
+    });
+    function validImage(file) {
+        if (file && file.size <= 2097152 && /^(image\/jpeg|image\/png)$/.test(file.type)) { return true; }
+        swal('请选择不超过 2 MB 的 JPG 或 PNG 图片。');
+        return false;
+    }
 
     // 截图
     function addShot(url) {
@@ -270,6 +287,7 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
     $('#pm-shot-file').on('change', function () {
         var files = this.files;
         $.each(files, function (i, file) {
+            if (!validImage(file)) { return; }
             var holder = $('<div class="pm-shot-item"><span class="pm-sub" style="display:flex;height:100%;align-items:center;justify-content:center">上传中…</span></div>');
             $('#pm-shots .pm-shot-add').before(holder);
             post(pmCfg.img, form({file: file})).done(function (res) {
@@ -285,7 +303,7 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
     $('#pm-demos').on('click', '.pm-del', function () { $(this).closest('.pm-demo-row').remove(); });
     $('#pm-demos').on('change', '.pm-qr-file', function () {
         var row = $(this).closest('.pm-demo-row'), box = row.find('.pm-qr-box'), input = this;
-        if (!input.files[0]) { return; }
+        if (!input.files[0] || !validImage(input.files[0])) { return; }
         post(pmCfg.img, form({file: input.files[0]})).done(function (res) {
             if (res.code == 200) {
                 row.find('[data-k=qrcode]').val(res.data.url);
@@ -306,15 +324,19 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
     $('#pm-preview-btn').on('click', function () {
         var p = $('#pm-preview');
         if (p.is(':visible')) { p.hide(); return; }
-        // 预览前去掉脚本和事件属性（服务端提交时还会再过滤一次）
-        var html = $('<div>').html($('#pm-s2 [name=introduce]').val());
-        html.find('script,iframe,style,object,embed').remove();
-        html.find('*').each(function () { var el = this; $.each($.makeArray(el.attributes), function (i, a) { if (/^on/i.test(a.name)) { el.removeAttribute(a.name); } }); });
-        p.html(html.html() || '<span class="pm-sub">还没有内容</span>').show();
+        var frame = document.createElement('iframe');
+        frame.title = '插件介绍预览';
+        frame.setAttribute('sandbox', '');
+        frame.style.cssText = 'display:block;width:100%;height:320px;border:0';
+        frame.srcdoc = '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src https: data:; style-src &apos;unsafe-inline&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;">' +
+            '<style>body{font:15px/1.7 sans-serif;color:#25334a;overflow-wrap:anywhere}img{max-width:100%}</style>' +
+            ($('#pm-s2 [name=introduce]').val() || '还没有内容');
+        p.empty().append(frame).show();
     });
 
     // 提交
     $('#pm-submit').on('click', function () {
+        if (!ticket || pending) { swal('请等待上传完成'); return; }
         var f = $('#pm-s2'), btn = $(this), data = {ticket: ticket};
         $.each(['title', 'group', 'cate_id', 'description', 'introduce', 'price', 'merchant', 'depend', 'changelog'], function (i, k) { var el = f.find('[name=' + k + ']'); el.length && (data[k] = el.val()); });
         var fd = form(data);
@@ -326,13 +348,16 @@ $this->registerJs("var pmCfg = {$cfg};" . <<<'JS'
         });
         if (!data.title || !data.group || !data.description) { swal('请填写名称、菜单分组和简介'); return; }
         if (f.find('[name=cate_id]').length && !data.cate_id) { swal('请选择市场分类'); return; }
-        if (!$.trim($('<div>').html(data.introduce || '').text()) && !/<img/i.test(data.introduce || '')) { swal('请填写详细介绍，可以先点「插入推荐结构」再修改'); return; }
+        if (!/^\d+(?:\.\d{1,2})?$/.test(data.price)) { swal('价格必须大于或等于零，最多两位小数'); return; }
+        var intro = document.createElement('template');
+        intro.innerHTML = data.introduce || '';
+        if (!$.trim(intro.content.textContent) && !intro.content.querySelector('img')) { swal('请填写详细介绍，可以先点「插入推荐结构」再修改'); return; }
         if (!f.find('[name="yiiframe[]"]:checked').length) { swal('请选择适用框架'); return; }
         if (!$('#pm-shots .pm-shot-item').length) { swal('请至少上传一张界面截图'); return; }
         btn.addClass('disabled').text('提交中…');
         post(pmCfg.submit, fd).done(function (res) {
             btn.removeClass('disabled').text('提交审核');
-            res.code == 200 ? step(3) : swal({title: '提交失败', text: res.message, icon: 'error'});
+            if (res.code == 200) { ticket = ''; step(3); } else { swal({title: '提交失败', text: res.message, icon: 'error'}); }
         }).fail(function (x) {
             btn.removeClass('disabled').text('提交审核');
             swal({title: '提交失败', text: 'HTTP ' + x.status, icon: 'error'});

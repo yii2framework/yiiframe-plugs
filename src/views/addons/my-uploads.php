@@ -29,7 +29,9 @@ $count = array_count_values(array_column($list, 'state'));
             </div>
             <a class="pm-btn primary" href="<?= Url::to(['/plugs/addons/upload']) ?>"><i class="fa fa-upload"></i> 上传插件</a>
         </div>
-        <?php if (!$list): ?>
+        <?php if ($error): ?>
+            <?= Html::a('重新加载', ['my-uploads'], ['class' => 'pm-btn']) ?>
+        <?php elseif (!$list): ?>
             <div class="pm-empty"><i class="fa fa-upload"></i>还没有提交过插件。开发好的插件可以在这里上传，审核通过后上架到插件市场。</div>
         <?php else: ?>
             <div style="overflow-x:auto">
@@ -38,14 +40,14 @@ $count = array_count_values(array_column($list, 'state'));
                     <tbody>
                     <?php foreach ($list as $row): ?>
                         <tr>
-                            <td><b><?= Html::encode($row['title']) ?></b><br><span class="pm-sub pm-mono"><?= Html::encode($row['name']) ?></span></td>
-                            <td class="pm-mono">v<?= Html::encode($row['version']) ?></td>
-                            <td><?= Html::encode(GroupEnum::getValue($row['group']) ?: $row['group']) ?></td>
-                            <td><?= (float)$row['price'] > 0 ? '¥' . Html::encode($row['price']) : '<span class="pm-price free">免费</span>' ?></td>
-                            <td><span class="pm-pill <?= Html::encode($row['state']) ?>"><?= $states[$row['state']] ?? '' ?></span></td>
-                            <td style="max-width:280px"><?= $row['remark'] !== '' ? Html::encode($row['remark']) : '<span class="pm-sub">—</span>' ?></td>
-                            <td class="pm-sub"><?= date('Y-m-d H:i', (int)$row['created_at']) ?><?php if ((int)$row['reviewed_at']): ?><br>审核 <?= date('Y-m-d H:i', (int)$row['reviewed_at']) ?><?php endif; ?></td>
-                            <td style="white-space:nowrap">
+                            <td data-label="插件"><b><?= Html::encode($row['title']) ?></b><br><span class="pm-sub pm-mono"><?= Html::encode($row['name']) ?></span></td>
+                            <td data-label="版本" class="pm-mono">v<?= Html::encode($row['version']) ?></td>
+                            <td data-label="分类"><?= Html::encode(GroupEnum::getValue($row['group']) ?: $row['group']) ?></td>
+                            <td data-label="价格"><?= (float)$row['price'] > 0 ? '¥' . Html::encode($row['price']) : '<span class="pm-price free">免费</span>' ?></td>
+                            <td data-label="状态"><span class="pm-pill <?= Html::encode($row['state']) ?>"><?= $states[$row['state']] ?? '' ?></span></td>
+                            <td data-label="审核意见" style="max-width:280px"><?= $row['remark'] !== '' ? Html::encode($row['remark']) : '<span class="pm-sub">—</span>' ?></td>
+                            <td data-label="提交时间" class="pm-sub"><?= date('Y-m-d H:i', (int)$row['created_at']) ?><?php if ((int)$row['reviewed_at']): ?><br>审核 <?= date('Y-m-d H:i', (int)$row['reviewed_at']) ?><?php endif; ?></td>
+                            <td data-label="操作" style="white-space:nowrap">
                                 <?php if ($row['state'] === 'approved'): ?>
                                     <a class="pm-link" href="<?= Url::to(['/plugs/addons/view', 'name' => $row['name']]) ?>">查看</a>
                                 <?php elseif ($row['state'] === 'pending'): ?>
